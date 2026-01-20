@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Leitor de Código de Barras - GPA</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<script src="https://unpkg.com/@ericblade/quagga2/dist/quagga.js"></script>
+
+<style>
+    body {
+        font-family: Arial, sans-serif;
+        background: #f4f6f8;
+        text-align: center;
+        padding: 20px;
+        margin: 0;
+    }
+
+    #scanner-container {
+        width: 100%;
+        max-width: 420px;
+        margin: auto;
+        border-radius: 10px;
+        overflow: hidden;
+        border: 3px solid #0d6efd;
+        background: #000;
+    }
+
+    #resultado {
+        margin: 15px 0;
+        font-size: 20px;
+        font-weight: bold;
+        color: #0d6efd;
+        background: #fff;
+        padding: 12px;
+        border-radius: 8px;
+    }
+
+    button {
+        margin: 5px;
+        padding: 10px 18px;
+        font-size: 15px;
+        border: none;
+        border-radius: 8px;
+        cursor: pointer;
+        background: #0d6efd;
+        color: #fff;
+    }
+
+    button:hover {
+        background: #084298;
+    }
+
+    #historico {
+        max-width: 420px;
+        margin: 20px auto;
+        background: #fff;
+        border-radius: 8px;
+        padding: 10px;
+        text-align: left;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+    }
+
+    .item {
+        padding: 6px 0;
+        border-bottom: 1px solid #ddd;
+        font-size: 14px;
+    }
+
+    footer {
+        margin-top: 25px;
+        padding: 15px 0;
+        font-size: 13px;
+        color: #555;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+    }
+
+    footer img {
+        height: 45px;
+        object-fit: contain;
+    }
+</style>
+</head>
+
+<body>
+
+<h2>📷 Leitor de Código de Barras</h2>
+<p>Aponte a câmera para o código</p>
+
+<div id="scanner-container"></div>
+
+<div id="resultado">Nenhum código lido</div>
+
+<button onclick="iniciarScanner()">Iniciar Leitura</button>
+<button onclick="limparHistorico()">Limpar Histórico</button>
+
+<div id="historico">
+    <h3>📋 Histórico</h3>
+    <div id="lista-historico"></div>
+</div>
+
+<footer>
+    <img src="https://i.imgur.com/4RQVkPx.png" alt="Logo GPA">
+    <div>Desenvolvido por <strong>Robson Teixeira</strong></div>
+</footer>
+
+<script>
+let ultimoCodigo = null;
+let audioLiberado = false;
+let audioCtx;
+
+function liberarAudio() {
+    if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    audioLiberado = true;
+}
+
+function beep() {
+    if (!audioLiberado) return;
+
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+
+    osc.type = "square";
+    osc.frequency.value = 1000;
+    gain.gain.value = 0.2;
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    osc.start();
+    setTimeout(() => osc.stop(), 120);
+}
+
+function iniciarScanner() {
+    liberarAudio();
+    document.getElementById("resultado").innerText = "Lendo código...";
+
+    Quagga.init({
+        inputStream: {
+            name: "Live",
+            type: "LiveStream",
+            target: document.querySelector("#scanner-container"),
+            constraints: { facingMode: "environment" }
+        },
+        decoder: {
+            readers: [
+                "code_128_reader",
+                "ean_reader",
+                "ean_8_reader",
+                "upc_reader",
+                "upc_e_reader"
+            ]
+        },
+        locate: true
+    }, function(err) {
+        if (err) {
+            alert("Erro ao acessar a câmera");
+            console.error(err);
+            return;
+        }
+        Quagga.start();
+    });
+
+    Quagga.onDetected(function(data) {
+        const codigo = data.codeResult.code;
+
+        if (codigo === ultimoCodigo) return;
+        ultimoCodigo = codigo;
+
+        document.getElementById("resultado").innerText = "Código lido: " + codigo;
+        salvarHistorico(codigo);
+        carregarHistorico();
+        beep();
+    });
+}
+
+function salvarHistorico(codigo) {
+    const historico = JSON.parse(localStorage.getItem("historico_codigos")) || [];
+    historico.unshift({ codigo, data: new Date().toLocaleString("pt-BR") });
+    localStorage.setItem("historico_codigos", JSON.stringify(historico));
+}
+
+function carregarHistorico() {
+    const historico = JSON.parse(localStorage.getItem("historico_codigos")) || [];
+    const lista = document.getElementById("lista-historico");
+    lista.innerHTML = "";
+    historico.forEach(item => {
+        const div = document.createElement("div");
+        div.className = "item";
+        div.innerText = `${item.codigo} — ${item.data}`;
+        lista.appendChild(div);
+    });
+}
+
+function limparHistorico() {
+    if (confirm("Deseja apagar todo o histórico?")) {
+        localStorage.removeItem("historico_codigos");
+        carregarHistorico();
+        document.getElementById("resultado").innerText = "Histórico limpo";
+    }
+}
+
+carregarHistorico();
+</script>
+
+</body>
+</html>
